@@ -169,6 +169,7 @@ import {
 import { CIVILIAN_REGISTRY, clipHintFor, definitionForProfile, type CivilianDefinition } from './civilians/registry';
 import { ThrowableField, type ThrowBody } from './throwables';
 import { RenderPipeline } from './render/pipeline';
+import { readRenderBudget, releasePropShadows } from './render/quality';
 
 export interface HudState {
   hp: number;
@@ -823,20 +824,30 @@ export class RaidEngine {
   private cameraPivot = new THREE.Vector3();
   private strikeOverride: MeleeStyle | null = null;
   private onSound: ((id: string) => void) | null = null;
+  /** Chosen once, from the device, before the first frame allocates GPU memory. */
+  private budget = readRenderBudget();
 
   constructor(canvas: HTMLCanvasElement, onHud: (hud: HudState) => void) {
     this.canvas = canvas;
     this.onHud = onHud;
+    if (this.budget.tight) {
+      setCrowdBudget({
+        maxAlive: this.budget.maxAlive,
+        thinkRadius: this.budget.thinkRadius,
+        animRadius: this.budget.animRadius,
+      });
+    }
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       // The composer resolves its own MSAA target; the canvas only receives the final full-screen pass.
       antialias: false,
       alpha: false,
-      powerPreference: 'high-performance',
+      // 'high-performance' on a phone asks for a context the GPU then kills.
+      powerPreference: this.budget.powerPreference,
     });
     // Bloom and soft shadows run at this ratio; above it the cost outweighs the sharpness.
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.budget.pixelRatioCap));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setClearColor(0x141226, 1);
 
@@ -852,13 +863,20 @@ export class RaidEngine {
     this.fill = new THREE.DirectionalLight(0xff5f9e, 0.45);
     this.fill.position.set(30, 12, -24);
     this.scene.add(this.fill);
-    this.pipeline = new RenderPipeline(this.renderer, this.scene, this.camera, {
-      sun: this.sun,
-      hemi: this.hemi,
-      fill: this.fill,
-    });
+    this.pipeline = new RenderPipeline(
+      this.renderer,
+      this.scene,
+      this.camera,
+      {
+        sun: this.sun,
+        hemi: this.hemi,
+        fill: this.fill,
+      },
+      this.budget,
+    );
 
-    this.world = buildWorld();
+    this.world = buildWorld({ rain: this.budget.rain });
+    this.prepareWorld(this.world);
     this.worlds.set('block', this.world);
     this.scene.add(this.world.group);
     this.scene.updateMatrixWorld(true);
@@ -2054,6 +2072,13 @@ export class RaidEngine {
   private loop() {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
+    // A lost context throws on the next draw and looks like a crash. A hidden
+    // tab keeps spending the GPU until the phone kills the page.
+    const gl = this.renderer.getContext();
+    if (gl.isContextLost() || (typeof document !== 'undefined' && document.hidden)) {
+      this.clock.getDelta();
+      return;
+    }
     let dt = Math.min(0.05, this.clock.getDelta());
     const time = this.clock.elapsedTime;
     // Hit-stop: the world crawls for a few frames so a heavy impact has weight.
@@ -2249,6 +2274,11 @@ export class RaidEngine {
   // Arena + Ryder Beacon
   // ---------------------------------------------------------------------------
 
+  /** Street props drop their shadow casters on a phone so the shadow pass stays small. */
+  private prepareWorld(world: World) {
+    if (this.budget.tight) releasePropShadows(world.group);
+  }
+
   /**
    * Point the raid at an arena. The city stays loaded. Training P.A.D. is
    * built the first time it is selected, then the two groups swap visibility.
@@ -2262,16 +2292,19 @@ export class RaidEngine {
     let next = this.worlds.get(key);
     if (!next && key === 'pad') {
       next = buildPadWorld();
+      this.prepareWorld(next);
       this.worlds.set('pad', next);
       this.scene.add(next.group);
     }
     if (!next && key === 'island') {
       next = buildIslandWorld();
+      this.prepareWorld(next);
       this.worlds.set('island', next);
       this.scene.add(next.group);
     }
     if (!next && key === 'riverdale') {
       next = buildRiverdaleWorld();
+      this.prepareWorld(next);
       this.worlds.set('riverdale', next);
       this.scene.add(next.group);
     }

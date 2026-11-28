@@ -645,7 +645,7 @@ function buildingExtents(model: number, face: number, yaw: number) {
   return { extX: c * hx + s * hz, extZ: s * hx + c * hz, height };
 }
 
-export function buildWorld(): World {
+export function buildWorld(options?: { rain?: number }): World {
   const group = new THREE.Group();
   const obstacles: Obstacle[] = [];
   const occluders: THREE.Object3D[] = [];
@@ -661,7 +661,7 @@ export function buildWorld(): World {
 
   const sky = buildNightSky();
   const skyline = buildSkyline();
-  const rain = buildRain();
+  const rain = buildRain(options?.rain);
   const districts: THREE.Group[] = [];
   const districtParents = () => (districts.length ? districts : [group]);
 

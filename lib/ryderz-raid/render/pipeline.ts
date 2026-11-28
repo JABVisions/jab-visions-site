@@ -5,13 +5,15 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { cullInstances, untrackInstances } from './instancing';
 import { LightPool } from './light-pool';
+import { renderBudget, type RenderBudget } from './quality';
 import { RIVERDALE, type RiverdaleTime } from '../riverdale/config';
 
 /**
- * Frame pipeline for the raid: an HDR scene pass with MSAA, filmic tone
- * mapping, bloom on anything brighter than white, a shadow-casting key light
+ * Frame pipeline for the raid: filmic tone mapping, a shadow-casting key light
  * that follows the fighter, and an image-based environment so PBR surfaces
  * (wet asphalt, lab tile, glass) reflect the sky and lights around them.
+ * Desktop adds an HDR scene pass, 4× MSAA, and bloom. Phones use the lighter
+ * budget from `quality.ts` so the first frames do not lose the WebGL context.
  *
  * Each arena describes its look as an Atmosphere; the engine applies one when
  * it swaps worlds and leaves the per-frame work to `follow` and `render`.
@@ -152,7 +154,8 @@ export class RenderPipeline {
   private camera: THREE.PerspectiveCamera;
   private lights: PipelineLights;
   private composer: EffectComposer;
-  private bloom: UnrealBloomPass;
+  private bloom: UnrealBloomPass | null = null;
+  private budget: RenderBudget;
   private pmrem: THREE.PMREMGenerator;
   private environments = new Map<WorldKey, THREE.Texture>();
   private sunOffset = new THREE.Vector3(-26, 48, 18);
@@ -170,37 +173,56 @@ export class RenderPipeline {
   /** How long frames must stay smooth before trying a sharper step; doubles each time a step up does not hold. */
   private upHold = 8000;
 
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, lights: PipelineLights) {
+  constructor(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    lights: PipelineLights,
+    budget: RenderBudget = renderBudget({ coarse: false, hoverNone: false, width: 1440, memory: 8 }),
+  ) {
     this.renderer = renderer;
     this.scene = scene;
     this.camera = camera;
     this.lights = lights;
+    this.budget = budget;
     this.baseRatio = renderer.getPixelRatio();
-    this.lightPool = new LightPool(scene, 6);
+    this.lightPool = new LightPool(scene, budget.pointLights);
 
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = budget.shadowType;
 
     const sun = lights.sun;
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(budget.shadowMapSize, budget.shadowMapSize);
     sun.shadow.camera.near = 1;
-    sun.shadow.radius = 2.5;
+    sun.shadow.radius = budget.tight ? 1 : 2.5;
     scene.add(sun.target);
 
-    const samples = renderer.capabilities.isWebGL2 ? 4 : 0;
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples });
+    const samples = budget.msaa && renderer.capabilities.isWebGL2 ? 4 : 0;
+    const target = new THREE.WebGLRenderTarget(1, 1, {
+      type: budget.halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      samples,
+    });
     this.composer = new EffectComposer(renderer, target);
     this.composer.addPass(new RenderPass(scene, camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.5, 0.85);
-    this.composer.addPass(this.bloom);
+    if (budget.bloom) {
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.5, 0.85);
+      this.composer.addPass(this.bloom);
+    }
     this.composer.addPass(new OutputPass());
 
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.pmrem.compileEquirectangularShader();
+
+    // Phones open on the cheaper step so the first frames are the light ones.
+    if (budget.eagerScale) {
+      this.step = 1;
+      this.settle = 400;
+      renderer.setPixelRatio(Math.max(MIN_PIXEL_RATIO, this.baseRatio * RESOLUTION_STEPS[this.step]));
+    }
   }
 
   setSize(width: number, height: number) {
@@ -247,12 +269,14 @@ export class RenderPipeline {
     sun.shadow.normalBias = atmo.shadow.normalBias;
 
     this.renderer.toneMappingExposure = atmo.exposure;
-    this.bloom.strength = atmo.bloom.strength;
-    this.bloom.radius = atmo.bloom.radius;
-    this.bloom.threshold = atmo.bloom.threshold;
+    if (this.bloom) {
+      this.bloom.strength = atmo.bloom.strength;
+      this.bloom.radius = atmo.bloom.radius;
+      this.bloom.threshold = atmo.bloom.threshold;
+    }
 
     this.camera.near = atmo.camera.near;
-    this.camera.far = atmo.camera.far;
+    this.camera.far = this.budget.cameraFarCap == null ? atmo.camera.far : Math.min(atmo.camera.far, this.budget.cameraFarCap);
     this.camera.updateProjectionMatrix();
 
     this.scene.environment = this.environment(key);
