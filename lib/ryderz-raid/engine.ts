@@ -169,7 +169,7 @@ import {
 import { CIVILIAN_REGISTRY, clipHintFor, definitionForProfile, type CivilianDefinition } from './civilians/registry';
 import { ThrowableField, type ThrowBody } from './throwables';
 import { RenderPipeline } from './render/pipeline';
-import { readRenderBudget, releasePropShadows } from './render/quality';
+import { allowPropShadows, readRenderBudget, releasePropShadows } from './render/quality';
 
 export interface HudState {
   hp: number;
@@ -830,6 +830,7 @@ export class RaidEngine {
   constructor(canvas: HTMLCanvasElement, onHud: (hud: HudState) => void) {
     this.canvas = canvas;
     this.onHud = onHud;
+    allowPropShadows(!this.budget.tight);
     if (this.budget.tight) {
       setCrowdBudget({
         maxAlive: this.budget.maxAlive,

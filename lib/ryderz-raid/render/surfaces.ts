@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { propsCastShadows } from './quality';
 
 /**
  * Procedural PBR surfaces. Every arena paints its own albedo, height, and
@@ -289,7 +290,7 @@ export function disposeTextures(list: (THREE.Texture | null | undefined)[]) {
 
 /** Mark GLB materials so the arena's PBR lighting reaches them and the camera stays honest about shadows. */
 export function adoptImportedMesh(mesh: THREE.Mesh, envMapIntensity = 1) {
-  mesh.castShadow = true;
+  mesh.castShadow = propsCastShadows();
   mesh.receiveShadow = true;
   const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   for (const material of list) {

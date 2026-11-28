@@ -102,7 +102,22 @@ export function readRenderBudget(): RenderBudget {
   });
 }
 
-/** City props stop casting so the shadow pass only draws the fighters. */
+/**
+ * Whether street props may cast. Phones turn this off before the city builds.
+ * Imported buildings, cars, and trees arrive in a later GLTF callback, so the
+ * flag has to still be off when those meshes are mounted.
+ */
+let propShadows = true;
+
+export function allowPropShadows(on: boolean) {
+  propShadows = on;
+}
+
+export function propsCastShadows() {
+  return propShadows;
+}
+
+/** City props already in the scene stop casting so the shadow pass only draws the fighters. */
 export function releasePropShadows(root: THREE.Object3D) {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;

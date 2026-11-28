@@ -5,6 +5,7 @@ import { NavGrid, sealCrevices } from './nav-grid';
 import type { StoryTriggerSet } from './riverdale/story';
 import type { ThrowSpot } from './throwables';
 import { instanceCopies, mergeStatic, swapOccluders } from './render/instancing';
+import { propsCastShadows } from './render/quality';
 import { glow } from './toon';
 import {
   adoptImportedMesh,
@@ -400,7 +401,7 @@ function pbr(maps: SurfaceMaps, fallback: number, params: THREE.MeshStandardMate
 function box(w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
   mesh.position.set(x, y, z);
-  mesh.castShadow = true;
+  mesh.castShadow = propsCastShadows();
   mesh.receiveShadow = true;
   return mesh;
 }
