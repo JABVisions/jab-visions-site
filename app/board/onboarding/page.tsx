@@ -48,6 +48,9 @@ export default function BoardOnboardingPage() {
             <Link href="/board/work" className="onboarding-secondary">
               Go to Work Page
             </Link>
+            <Link href="/" className="onboarding-home">
+              Back to JABVisions.com
+            </Link>
           </div>
         </div>
 
@@ -134,7 +137,8 @@ export default function BoardOnboardingPage() {
         }
 
         .onboarding-primary,
-        .onboarding-secondary {
+        .onboarding-secondary,
+        .onboarding-home {
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -170,6 +174,12 @@ export default function BoardOnboardingPage() {
           background: rgba(255, 255, 255, 0.75);
           color: rgba(255, 40, 201, 0.96);
           box-shadow: 0 0 18px rgba(255, 79, 216, 0.12);
+        }
+
+        .onboarding-home {
+          border: 1px solid rgba(24, 24, 18, 0.16);
+          background: rgba(255, 255, 255, 0.62);
+          color: rgba(24, 24, 18, 0.82);
         }
 
         .onboarding-grid {
