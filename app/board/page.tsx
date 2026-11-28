@@ -91,6 +91,9 @@ export default function BoardWelcomePage({
                   <Link href="/board/login" className="board-btn-ghost">
                     Log in
                   </Link>
+                  <Link href="/" className="board-btn-ghost">
+                    Back to JABVisions.com
+                  </Link>
                 </div>
 
                 <div className="mt-5 rounded-2xl border border-black/10 bg-white/60 p-4 shadow-[0_0_24px_rgba(204,255,64,0.12)]">
