@@ -31,7 +31,7 @@ const ENTRIES: Entry[] = [
   { id: "armchair", name: "Bubble Chair", category: "comfort" },
   { id: "coffee_table", name: "Coffee Table", category: "comfort" },
   { id: "rug", name: "Signal Rug", category: "comfort", layer: "floor" },
-  { id: "terminal", name: "Board Terminal", category: "tech" },
+  { id: "terminal", name: "Drop Pad Station", category: "tech" },
   { id: "tv_stand", name: "Wide Screen", category: "tech" },
   { id: "arcade_cabinet", name: "Arcade Cabinet", category: "tech" },
   { id: "speaker", name: "Tower Speaker", category: "tech" },

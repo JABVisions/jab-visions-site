@@ -164,11 +164,40 @@ export function sanitizeLayout(raw: unknown): PodLayout {
   return layout;
 }
 
-/** What every new Home Pod starts with: a bed, a terminal, a lamp and storage. */
+/** The furniture piece that works as a Drop Pad Station. */
+export const STATION_FURNITURE_ID = "terminal";
+const STARTER_STATION = { id: "starter-terminal", x: 3, y: 0 };
+
+export function hasStation(layout: PodLayout): boolean {
+  return layout.some((item) => item.furnitureId === STATION_FURNITURE_ID);
+}
+
+/** True when removing this piece would leave the pod without a Drop Pad Station. */
+export function isLastStation(layout: PodLayout, id: string): boolean {
+  const item = layout.find((entry) => entry.id === id);
+  if (!item || item.furnitureId !== STATION_FURNITURE_ID) return false;
+  return !layout.some((entry) => entry.id !== id && entry.furnitureId === STATION_FURNITURE_ID);
+}
+
+/**
+ * Every Home Pod has a Drop Pad Station. A layout saved without one gets one
+ * back in the nearest free spot to where a new pod has it; a pod with no room
+ * at all is left as it is.
+ */
+export function withStation(layout: PodLayout): PodLayout {
+  if (hasStation(layout)) return layout;
+  const spot = findFreeSpot(layout, STATION_FURNITURE_ID, 0, STARTER_STATION);
+  if (!spot) return layout;
+  let id = STARTER_STATION.id;
+  while (layout.some((item) => item.id === id)) id = newItemId();
+  return addItem(layout, { id, furnitureId: STATION_FURNITURE_ID, x: spot.x, y: spot.y, rot: 0 }) ?? layout;
+}
+
+/** What every new Home Pod starts with: a bed, a Drop Pad Station, a lamp and storage. */
 export function starterLayout(): PodLayout {
   return [
     { id: "starter-bed", furnitureId: "bed", x: 6, y: 0, rot: 0 },
-    { id: "starter-terminal", furnitureId: "terminal", x: 3, y: 0, rot: 0 },
+    { id: STARTER_STATION.id, furnitureId: STATION_FURNITURE_ID, x: STARTER_STATION.x, y: STARTER_STATION.y, rot: 0 },
     { id: "starter-lamp", furnitureId: "glow_lamp", x: 7, y: 3, rot: 0 },
     { id: "starter-storage", furnitureId: "storage", x: 1, y: 0, rot: 0 },
   ];

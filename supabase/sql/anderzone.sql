@@ -85,7 +85,7 @@ insert into public.anderzone_furniture (id, name, width, depth, layer) values
   ('armchair', 'Bubble Chair', 1, 1, 'object'),
   ('coffee_table', 'Coffee Table', 1, 1, 'object'),
   ('rug', 'Signal Rug', 2, 2, 'floor'),
-  ('terminal', 'Board Terminal', 1, 1, 'object'),
+  ('terminal', 'Drop Pad Station', 1, 1, 'object'),
   ('tv_stand', 'Wide Screen', 2, 1, 'object'),
   ('arcade_cabinet', 'Arcade Cabinet', 1, 1, 'object'),
   ('speaker', 'Tower Speaker', 1, 1, 'object'),

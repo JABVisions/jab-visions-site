@@ -15,10 +15,14 @@ import {
   moveItem,
   placementProblem,
   podWalkGrid,
+  hasStation,
+  isLastStation,
   removeItem,
   rotateItem,
   sanitizeLayout,
   starterLayout,
+  STATION_FURNITURE_ID,
+  withStation,
   type PodItem,
   type PodLayout,
 } from "./pod";
@@ -76,6 +80,22 @@ assert(spun && spun[0].rot === 0, "four turns come back around");
 assert(removeItem(one, "a")?.length === 0, "removing takes the item out");
 assert(removeItem(one, "zzz") === null, "removing an unknown item is refused");
 
+// Every Home Pod keeps a Drop Pad Station.
+assert(hasStation(starter), "a new pod starts with a Drop Pad Station");
+assert(isLastStation(starter, "starter-terminal"), "the only station is the last one");
+assert(!isLastStation(starter, "starter-bed") && !isLastStation(starter, "missing"), "other pieces are not stations");
+const twoStations = addItem(starter, item("spare", STATION_FURNITURE_ID, 5, 5));
+assert(twoStations && !isLastStation(twoStations, "spare") && !isLastStation(twoStations, "starter-terminal"), "a spare station can go");
+assert(withStation(starter) === starter, "a pod that has a station is left alone");
+const stationless = starter.filter((entry) => entry.furnitureId !== STATION_FURNITURE_ID);
+const healed = withStation(stationless);
+assert(healed.length === stationless.length + 1 && hasStation(healed), "a pod saved without a station gets one back");
+assert(healed.every((entry) => canPlace(healed, entry)), "the restored station sits in a valid spot");
+assert(healed.find((entry) => entry.furnitureId === STATION_FURNITURE_ID)?.x === 3, "the station returns to its usual spot when that is free");
+const blockedSpot = withStation([...stationless, item("starter-terminal", "plant", 3, 0)]);
+const restored = blockedSpot.find((entry) => entry.furnitureId === STATION_FURNITURE_ID);
+assert(restored && restored.id !== "starter-terminal" && canPlace(blockedSpot, restored), "a taken spot or id is worked around");
+
 // Free-spot search respects every rule.
 const spot = findFreeSpot(starter, "couch", 0);
 assert(spot && canPlace(starter, item("new", "couch", spot.x, spot.y)), "findFreeSpot returns a placeable cell");
@@ -93,6 +113,7 @@ for (let y = 0; y < POD_D; y++) {
   for (let x = 0; x < POD_W; x++) packed.push(item(`q${x}-${y}`, "plant", x, y));
 }
 assert(findFreeSpot(packed, "plant", 0) === null, "a packed floor has no free spot");
+assert(withStation(packed) === packed, "a pod with no room for a station is left as it is");
 
 // Untrusted layouts load as the valid subset.
 const dirty = sanitizeLayout([
