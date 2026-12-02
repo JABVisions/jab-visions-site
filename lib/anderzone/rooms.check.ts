@@ -93,6 +93,15 @@ assert(central.name === "Anderzone Central", "the hub is named Anderzone Central
 assert(central.shared && !getRoom("pod", layout).shared, "the plaza is shared and a Home Pod is private");
 assert(new Set((getRoom("adoption", layout).displayDooboos ?? []).map((d) => d.variety)).size === DOOBOO_VARIETIES.length, "the Adoption Center shows every variety");
 
+// Home Pod: each Drop Pad Station is something the owner can walk up to and use.
+const podStations = getRoom("pod", layout).interactables;
+assert(podStations.length === 1 && podStations[0].action.type === "droppad", "a new Home Pod has one usable Drop Pad Station");
+assert(podStations[0].id === "station:starter-terminal", "a station is tied to its furniture piece");
+const twoStationPod = getRoom("pod", [...layout, { id: "spare", furnitureId: "terminal", x: 5, y: 5, rot: 0 }]);
+assert(twoStationPod.interactables.length === 2, "every station in a pod can be used");
+assert(getRoom("pod", layout.filter((entry) => entry.furnitureId !== "terminal")).interactables.length === 0, "other furniture does not open the Drop Pad");
+assert(central.interactables.every((thing) => thing.action.type !== "droppad"), "stations only live in Home Pods");
+
 // Strip slicing: a wide model is cut so each strip sorts by its own frontmost cell.
 const centre = central.objects.findIndex((object) => object.model === "adoption_center");
 const strips = roomPieces(central).filter((piece) => piece.object === centre);

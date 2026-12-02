@@ -1,7 +1,7 @@
 import { modelFootprint, MODELS } from "../art/models";
 import { furnitureById } from "../furniture";
 import { createWalkGrid, setBlocked, type WalkGrid } from "../movement";
-import { POD_D, POD_DOOR_CELL, POD_DOOR_ROW, POD_SPAWN, POD_W, type PodLayout } from "../pod";
+import { POD_D, POD_DOOR_CELL, POD_DOOR_ROW, POD_SPAWN, POD_W, STATION_FURNITURE_ID, type PodLayout } from "../pod";
 import { ADOPTION } from "./adoption";
 import { CENTRAL } from "./central";
 import { GroundPainter, type RoomDef } from "./types";
@@ -25,7 +25,17 @@ export function buildPodRoom(layout: PodLayout): RoomDef {
     })),
     portals: [{ id: "exit", cells: [POD_DOOR_CELL], to: "central", spawn: "pod", label: "Anderzone Central" }],
     spawns: { door: POD_SPAWN },
-    interactables: [],
+    // Every station in the pod opens the owner's Drop Pad.
+    interactables: layout
+      .filter((item) => item.furnitureId === STATION_FURNITURE_ID)
+      .map((item) => ({
+        id: `station:${item.id}`,
+        x: item.x + 0.5,
+        y: item.y + 0.5,
+        radius: 1.3,
+        prompt: "Use the Drop Pad Station",
+        action: { type: "droppad" as const },
+      })),
     npcs: [],
     walls: {
       color: 0xb8a8f0,

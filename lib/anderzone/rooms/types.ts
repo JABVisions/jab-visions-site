@@ -31,7 +31,9 @@ export type Portal = {
 export type InteractAction =
   | { type: "dialog"; speaker: string; lines: string[] }
   | { type: "npc"; npcId: string }
-  | { type: "adopt"; variety: string };
+  | { type: "adopt"; variety: string }
+  /** A Drop Pad Station: opens the player's Drop Pad. */
+  | { type: "droppad" };
 
 export type Interactable = {
   id: string;

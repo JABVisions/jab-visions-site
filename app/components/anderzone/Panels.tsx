@@ -332,6 +332,29 @@ export function PlayerCard({
   );
 }
 
+/** Shown to a guest who reaches for a Drop Pad: it belongs to a Board account. */
+export function DropPadSignIn({ href, onClose }: { href: string; onClose(): void }) {
+  return (
+    <Modal title="Drop Pad" onClose={onClose}>
+      <p style={{ margin: 0 }}>
+        Your Drop Pad runs on your Board account. Sign in and your Ander carries Drop Pad OS everywhere: Activity, Bucket Brain, your Work
+        Board and Drop Studio, without leaving the world.
+      </p>
+      <p className={styles.dim} style={{ margin: 0, fontSize: "0.9em" }}>
+        Signing in starts your account&apos;s own save. Guest progress stays on this device and does not move over.
+      </p>
+      <div className={styles.row}>
+        <a className={`${styles.button} ${styles.primary}`} href={href}>
+          Sign in with Board
+        </a>
+        <button type="button" className={styles.button} onClick={onClose}>
+          Not now
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export type AnderzoneSettings = {
   reducedMotion: boolean;
   textScale: number;

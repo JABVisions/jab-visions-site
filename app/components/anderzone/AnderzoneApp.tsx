@@ -245,6 +245,7 @@ export default function AnderzoneApp({ labelFont }: { labelFont: string }) {
           labelFont={labelFont}
           saveNote={saveNote}
           exitHref={session.identity.signedIn ? "/board/explore" : "/board"}
+          dropPadSignInHref={configured && !session.identity.signedIn ? LOGIN_HREF : null}
           settings={settings}
           onSettings={updateSettings}
         />

@@ -1,10 +1,12 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EMOTE_ICON_SIZE, renderEmoteIcon } from "@/lib/anderzone/art/fxArt";
+import { DROP_PAD_ICON_H, DROP_PAD_ICON_W, EMOTE_ICON_SIZE, renderDropPadIcon, renderEmoteIcon } from "@/lib/anderzone/art/fxArt";
 import type { Appearance } from "@/lib/anderzone/avatar";
 import { caretakerSpeech, guideSpeech, nestSpeech, type Speech } from "@/lib/anderzone/dialogue";
 import type { Dooboo, DoobooTraits } from "@/lib/anderzone/dooboo";
+import { hasKeyboardFocus, isTypingTarget, padKeyAction, watchFocusSource } from "@/lib/anderzone/dropPadKeys";
 import { EMOTES, type EmoteId } from "@/lib/anderzone/emotes";
 import type { NetStatus, World as GameWorld, WorldScene } from "@/lib/anderzone/game";
 import type { PeerInfo, ZoneTransport } from "@/lib/anderzone/net/types";
@@ -12,23 +14,29 @@ import {
   History,
   addItem,
   findFreeSpot,
+  isLastStation,
   layoutsEqual,
   moveItem,
   newItemId,
   removeItem,
   rotateItem,
+  withStation,
   type PodItem,
   type PodLayout,
 } from "@/lib/anderzone/pod";
 import { QUEST_STEPS, completeStep, currentStep, questComplete, type Progress } from "@/lib/anderzone/quest";
 import { POD_ROOM, type Interactable } from "@/lib/anderzone/rooms";
 import type { AnderzoneSave, AnderzoneStore, PodState } from "@/lib/anderzone/store";
+import type { DropPadSource } from "./AnderzoneDropPadOverlay";
 import AvatarCreator from "./AvatarCreator";
 import Joystick from "./Joystick";
-import { AdoptionPanel, DoobooCard, PlayerCard, SettingsPanel, SpeechBox, type AnderzoneSettings } from "./Panels";
+import { AdoptionPanel, DoobooCard, DropPadSignIn, PlayerCard, SettingsPanel, SpeechBox, type AnderzoneSettings } from "./Panels";
 import PixelCanvas from "./PixelCanvas";
 import PodEditor from "./PodEditor";
 import styles from "./anderzone.module.css";
+
+/** Board's Drop Pad OS and everything it needs. Loaded apart from the world so the game boots without it. */
+const AnderzoneDropPadOverlay = dynamic(() => import("./AnderzoneDropPadOverlay"), { ssr: false });
 
 export type Identity = {
   id: string;
@@ -45,6 +53,8 @@ type Props = {
   labelFont: string;
   saveNote: string;
   exitHref: string;
+  /** Where a guest signs in to get a Drop Pad. Null when the Drop Pad can be used as is. */
+  dropPadSignInHref: string | null;
   settings: AnderzoneSettings;
   onSettings(next: AnderzoneSettings): void;
 };
@@ -58,7 +68,8 @@ type ModalState =
   | { type: "dooboo" }
   | { type: "peer"; peer: PeerInfo }
   | { type: "settings" }
-  | { type: "ander" };
+  | { type: "ander" }
+  | { type: "padSignIn" };
 
 type BuildState = {
   draft: PodLayout;
@@ -74,8 +85,26 @@ function errorText(problem: unknown, fallback: string): string {
   return problem instanceof Error && problem.message ? problem.message : fallback;
 }
 
-export default function World({ identity, store, initial, transport, labelFont, saveNote, exitHref, settings, onSettings }: Props) {
+/** Every Home Pod has a Drop Pad Station; one saved without it gets it back. */
+function podWithStation(pod: PodState): PodState {
+  const items = withStation(pod.items);
+  return items === pod.items ? pod : { ...pod, items };
+}
+
+export default function World({
+  identity,
+  store,
+  initial,
+  transport,
+  labelFont,
+  saveNote,
+  exitHref,
+  dropPadSignInHref,
+  settings,
+  onSettings,
+}: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const hudRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<WorldScene | null>(null);
   const [ready, setReady] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -83,7 +112,8 @@ export default function World({ identity, store, initial, transport, labelFont, 
   const [appearance, setAppearance] = useState<Appearance>(initial.appearance);
   const [progress, setProgress] = useState<Progress>(initial.progress);
   const progressRef = useRef(progress);
-  const [pod, setPod] = useState<PodState>(initial.pod);
+  const [initialPod] = useState(() => podWithStation(initial.pod));
+  const [pod, setPod] = useState<PodState>(initialPod);
   const [dooboo, setDooboo] = useState<Dooboo | null>(initial.dooboo);
 
   const [room, setRoom] = useState<RoomInfo | null>(null);
@@ -96,6 +126,12 @@ export default function World({ identity, store, initial, transport, labelFont, 
   const [emotesOpen, setEmotesOpen] = useState(false);
   const [careBusy, setCareBusy] = useState(false);
   const [touch, setTouch] = useState(false);
+
+  const [pad, setPad] = useState<{ open: boolean; source: DropPadSource }>({ open: false, source: "portable" });
+  /** Signed-in players load the Drop Pad in the background, so new Activity shows on its button. */
+  const [padWanted, setPadWanted] = useState(false);
+  const [padLoaded, setPadLoaded] = useState(false);
+  const [padUnread, setPadUnread] = useState(0);
 
   const say = useCallback((message: string) => setToast(message), []);
 
@@ -205,7 +241,7 @@ export default function World({ identity, store, initial, transport, labelFont, 
 
   const takeTheirs = () => {
     if (!build?.conflict) return;
-    const theirs = build.conflict;
+    const theirs = podWithStation(build.conflict);
     setPod(theirs);
     historyRef.current = new History<PodLayout>(theirs.items);
     setBuild({ draft: theirs.items, selectedId: null, baseVersion: theirs.version, saving: false, error: null, conflict: null });
@@ -222,6 +258,23 @@ export default function World({ identity, store, initial, transport, labelFont, 
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  // --- Drop Pad ------------------------------------------------------------------
+
+  const openPad = (source: DropPadSource) => {
+    if (!ready || build || modal || pad.open) return;
+    setEmotesOpen(false);
+    if (dropPadSignInHref) {
+      setModal({ type: "padSignIn" });
+      return;
+    }
+    setPadWanted(true);
+    setPad({ open: true, source });
+  };
+
+  const closePad = useCallback(() => setPad((current) => (current.open ? { ...current, open: false } : current)), []);
+  const onPadMounted = useCallback(() => setPadLoaded(true), []);
+  const onPadInsets = useCallback((right: number, bottom: number) => sceneRef.current?.setFocusInsets(right, bottom), []);
+
   // --- World events ------------------------------------------------------------
 
   const speak = (speech: Speech, after?: () => void) => setModal({ type: "speech", speech, after });
@@ -236,6 +289,8 @@ export default function World({ identity, store, initial, transport, labelFont, 
       } else {
         speak(caretakerSpeech(dooboo));
       }
+    } else if (action.type === "droppad") {
+      openPad("station");
     } else if (dooboo) {
       speak(nestSpeech(action.variety, dooboo));
     } else {
@@ -284,8 +339,9 @@ export default function World({ identity, store, initial, transport, labelFont, 
             username: identity.username,
             appearance: initial.appearance,
             dooboo: initial.dooboo ? { name: initial.dooboo.name, traits: initial.dooboo.traits } : null,
+            pad: false,
           },
-          podLayout: initial.pod.items,
+          podLayout: initialPod.items,
           dooboo: initial.dooboo,
           transport,
           reducedMotion: settings.reducedMotion,
@@ -320,10 +376,47 @@ export default function World({ identity, store, initial, transport, labelFont, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const blocked = modal !== null;
+  // An open Drop Pad pauses this player's own controls. The scene, the room and the connection keep running.
+  const blocked = modal !== null || pad.open;
   useEffect(() => {
     if (ready) sceneRef.current?.setInputEnabled(!blocked);
   }, [ready, blocked]);
+
+  useEffect(() => {
+    if (!ready) return;
+    sceneRef.current?.setDropPad(pad.open);
+    if (!pad.open) sceneRef.current?.setFocusInsets(0, 0);
+    // The HUD under an open Drop Pad is out of reach for the keyboard too.
+    if (hudRef.current) hudRef.current.inert = pad.open;
+  }, [ready, pad.open]);
+
+  useEffect(() => {
+    if (ready && identity.signedIn && !dropPadSignInHref) setPadWanted(true);
+  }, [ready, identity.signedIn, dropPadSignInHref]);
+
+  useEffect(() => watchFocusSource(window), []);
+
+  const canOpenPad = ready && !build && !modal && !pad.open;
+  const openPadRef = useRef(openPad);
+  openPadRef.current = openPad;
+  useEffect(() => {
+    if (!canOpenPad) return;
+    const onKey = (event: KeyboardEvent) => {
+      const active = document.activeElement as HTMLElement | null;
+      const action = padKeyAction(event, {
+        padOpen: false,
+        canOpen: true,
+        typing: isTypingTarget(active),
+        keyboardFocus: hasKeyboardFocus(active),
+        innerDialog: false,
+      });
+      if (action !== "open") return;
+      event.preventDefault();
+      openPadRef.current("portable");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canOpenPad]);
 
   const questStep = currentStep(progress);
   useEffect(() => {
@@ -427,7 +520,7 @@ export default function World({ identity, store, initial, transport, labelFont, 
       )}
 
       {ready && modal?.type !== "ander" && (
-        <div className={styles.hud}>
+        <div ref={hudRef} className={styles.hud}>
           <div className={styles.topLeft}>
             <div className={`${styles.panel} ${styles.roomPill}`}>
               <h1 className={`${styles.display} ${styles.roomName}`}>{room?.name ?? "Anderzone"}</h1>
@@ -435,7 +528,7 @@ export default function World({ identity, store, initial, transport, labelFont, 
                 {presence}
               </div>
             </div>
-            {questStep && !build && (
+            {questStep && !build && !pad.open && (
               <div className={`${styles.panel} ${styles.quest}`}>
                 <div className={styles.questTitle}>
                   Quest {progress.done.length + 1}/{QUEST_STEPS.length}: {questStep.title}
@@ -466,7 +559,7 @@ export default function World({ identity, store, initial, transport, labelFont, 
             </div>
           )}
 
-          {!build && !modal && (
+          {!build && !modal && !pad.open && (
             <>
               {prompt && (
                 <div className={styles.bottomCenter}>
@@ -478,6 +571,22 @@ export default function World({ identity, store, initial, transport, labelFont, 
               )}
 
               <div className={styles.bottomRight}>
+                <button
+                  type="button"
+                  className={`${styles.button} ${styles.padButton}`}
+                  onClick={() => openPad("portable")}
+                  title="Drop Pad"
+                  aria-label={padUnread > 0 ? `Open your Drop Pad. ${padUnread} new in Activity` : "Open your Drop Pad"}
+                >
+                  <PixelCanvas
+                    render={renderDropPadIcon}
+                    deps={[]}
+                    scale={3}
+                    crop={{ x: 0, y: 0, w: DROP_PAD_ICON_W, h: DROP_PAD_ICON_H }}
+                  />
+                  {!touch && <span className={styles.keycap}>Tab</span>}
+                  {padUnread > 0 && <span className={styles.padBadge}>{padUnread > 99 ? "99+" : padUnread}</span>}
+                </button>
                 {emotesOpen && (
                   <div className={`${styles.panel} ${styles.emoteTray}`} role="group" aria-label="Emotes">
                     {EMOTES.map((emote) => (
@@ -536,7 +645,11 @@ export default function World({ identity, store, initial, transport, labelFont, 
               onAdd={(furnitureId) => placeNew(furnitureId, 0, sceneRef.current?.playerCell ?? { x: 4, y: 4 })}
               onRotate={() => selected && applyEdit(rotateItem(build.draft, selected.id), "There is no room to turn that here.")}
               onDuplicate={() => selected && placeNew(selected.furnitureId, selected.rot, { x: selected.x, y: selected.y })}
-              onRemove={() => selected && applyEdit(removeItem(build.draft, selected.id), "That piece is already gone.", null)}
+              onRemove={() => {
+                if (!selected) return;
+                if (isLastStation(build.draft, selected.id)) say("Every Home Pod keeps one Drop Pad Station. You can move or turn it.");
+                else applyEdit(removeItem(build.draft, selected.id), "That piece is already gone.", null);
+              }}
               onDeselect={() => {
                 setBuild({ ...build, selectedId: null });
                 sceneRef.current?.selectItem(null);
@@ -569,6 +682,7 @@ export default function World({ identity, store, initial, transport, labelFont, 
               onClose={closeModal}
             />
           )}
+          {modal?.type === "padSignIn" && dropPadSignInHref && <DropPadSignIn href={dropPadSignInHref} onClose={closeModal} />}
           {modal?.type === "settings" && (
             <SettingsPanel
               settings={settings}
@@ -579,6 +693,24 @@ export default function World({ identity, store, initial, transport, labelFont, 
             />
           )}
         </div>
+      )}
+
+      {pad.open && !padLoaded && (
+        <div className={`${styles.panel} ${styles.toast}`} role="status">
+          Powering up your Drop Pad...
+        </div>
+      )}
+      {padWanted && (
+        <AnderzoneDropPadOverlay
+          open={pad.open}
+          source={pad.source}
+          touch={touch}
+          reducedMotion={settings.reducedMotion}
+          onClose={closePad}
+          onMounted={onPadMounted}
+          onUnread={setPadUnread}
+          onInsets={onPadInsets}
+        />
       )}
 
       {modal?.type === "ander" && (
