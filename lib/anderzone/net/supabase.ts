@@ -88,6 +88,7 @@ export class SupabaseTransport implements ZoneTransport {
     return {
       appearance: this.self?.appearance,
       dooboo: this.self?.dooboo,
+      pad: this.self?.pad === true,
       at: this.at,
     };
   }

@@ -17,6 +17,8 @@ const WALK_SPEED = 3.6;
 const BODY_R = 0.28;
 const PET_R = 0.2;
 const SEND_EVERY_MS = 125;
+/** Look and Drop Pad changes are announced at most this often. */
+const INFO_EVERY_MS = 600;
 const VOID = { r: 18, g: 11, b: 46 };
 
 export type NetStatus = "solo" | "connecting" | "online" | "offline";
@@ -123,6 +125,9 @@ export class WorldScene extends Phaser.Scene {
   private transitioning = false;
   private zoom = 0;
   private insetBottom = 0;
+  /** Screen pixels covered by the Drop Pad. The view stays full size; only the focus point shifts. */
+  private readonly focusInset = { right: 0, bottom: 0 };
+  private readonly focusGoal = { right: 0, bottom: 0 };
   private readonly followTarget = { x: 0, y: 0 };
 
   private prompt: Prompt | null = null;
@@ -142,6 +147,8 @@ export class WorldScene extends Phaser.Scene {
   private lastSent = 0;
   private lastSentMove: PeerMove | null = null;
   private lastEmote = 0;
+  private lastInfoAt = 0;
+  private infoTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: WorldOptions) {
     super("anderzone-world");
@@ -171,6 +178,8 @@ export class WorldScene extends Phaser.Scene {
     this.arrow = this.add.image(0, 0, "az-arrow").setOrigin(0.5, 1).setDepth(DEPTH_OVERLAY + 2).setVisible(false);
 
     this.player = new Ander(this, this.self.appearance, this.self.name, "#d4ff3a", this.labelStyle());
+    this.player.padStill = this.reducedMotion;
+    this.player.setPad(this.self.pad);
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => this.pointerDown(pointer));
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => this.pointerMove(pointer));
@@ -184,14 +193,14 @@ export class WorldScene extends Phaser.Scene {
     window.addEventListener("blur", clearKeys);
 
     this.scale.on(Phaser.Scale.Events.RESIZE, () => this.layoutCamera(true));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    const stop = () => {
       window.removeEventListener("blur", clearKeys);
+      if (this.infoTimer) clearTimeout(this.infoTimer);
+      this.infoTimer = null;
       this.options.transport?.leave();
-    });
-    this.events.once(Phaser.Scenes.Events.DESTROY, () => {
-      window.removeEventListener("blur", clearKeys);
-      this.options.transport?.leave();
-    });
+    };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, stop);
+    this.events.once(Phaser.Scenes.Events.DESTROY, stop);
 
     if (this.dooboo) {
       const sleepy = doobooMood(this.dooboo.lastCaredAt) === "sleepy";
@@ -343,8 +352,24 @@ export class WorldScene extends Phaser.Scene {
     camera.setViewport(0, 0, viewW, viewH);
     camera.setZoom(zoom);
 
-    const visibleW = viewW / zoom;
-    const visibleH = viewH / zoom;
+    const offset = this.applyCameraBounds();
+    this.updateFollowTarget();
+    const lerp = this.reducedMotion ? 1 : 0.18;
+    camera.startFollow(this.followTarget, true, lerp, lerp, offset.x, offset.y);
+    if (snap) camera.centerOn(this.followTarget.x - offset.x, this.followTarget.y - offset.y);
+  }
+
+  /**
+   * Limit the camera to the room, and return how far the followed point sits
+   * from the middle of the screen. While the Drop Pad covers part of the
+   * screen, the player is kept in the middle of what is left.
+   */
+  private applyCameraBounds(): Point {
+    const camera = this.cameras.main;
+    const visibleW = camera.width / this.zoom;
+    const visibleH = camera.height / this.zoom;
+    const coveredW = this.focusInset.right / this.zoom;
+    const coveredH = this.focusInset.bottom / this.zoom;
     const bounds = this.roomBounds;
     let x = bounds.minX;
     let w = bounds.maxX - bounds.minX;
@@ -359,11 +384,20 @@ export class WorldScene extends Phaser.Scene {
       y = (bounds.minY + bounds.maxY) / 2 - visibleH / 2;
       h = visibleH;
     }
-    camera.setBounds(Math.floor(x), Math.floor(y), Math.ceil(w), Math.ceil(h));
-    this.updateFollowTarget();
-    const lerp = this.reducedMotion ? 1 : 0.18;
-    camera.startFollow(this.followTarget, true, lerp, lerp);
-    if (snap) camera.centerOn(this.followTarget.x, this.followTarget.y);
+    camera.setBounds(Math.floor(x), Math.floor(y), Math.ceil(w + coveredW), Math.ceil(h + coveredH));
+    return { x: -Math.round(coveredW / 2), y: -Math.round(coveredH / 2) };
+  }
+
+  /** Slide the focus point toward where the Drop Pad leaves room for it. */
+  private stepFocus() {
+    const now = this.focusInset;
+    const goal = this.focusGoal;
+    if (now.right === goal.right && now.bottom === goal.bottom) return;
+    const ease = (from: number, to: number) => (this.reducedMotion || Math.abs(to - from) < 2 ? to : from + (to - from) * 0.3);
+    now.right = ease(now.right, goal.right);
+    now.bottom = ease(now.bottom, goal.bottom);
+    const offset = this.applyCameraBounds();
+    this.cameras.main.setFollowOffset(offset.x, offset.y);
   }
 
   private updateFollowTarget() {
@@ -613,6 +647,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.player.update(time);
     this.updateFollowTarget();
+    this.stepFocus();
 
     if (this.petBrain) {
       this.updatePet(this.petBrain, this.player, dt, time);
@@ -1148,11 +1183,14 @@ export class WorldScene extends Phaser.Scene {
         if (existing.brain) this.placePetNear(existing.brain, existing.ander);
       }
       existing.info = info;
+      existing.ander.setPad(info.pad);
     } else {
       const ander = new Ander(this, info.appearance, info.name, "#ffffff", style);
       ander.x = spot.x;
       ander.y = spot.y;
       if (at) ander.facing = { front: at.front, left: at.left };
+      ander.padStill = this.reducedMotion;
+      ander.setPad(info.pad);
       const brain = info.dooboo ? this.makeBrain(new Pet(this, info.dooboo.traits, info.dooboo.name, style), true, false) : null;
       if (brain) this.placePetNear(brain, ander);
       this.peers.set(info.id, { info, ander, brain, tx: spot.x, ty: spot.y, lastEmote: 0 });
@@ -1273,6 +1311,38 @@ export class WorldScene extends Phaser.Scene {
     if (this.room.shared && this.netStatus === "online") this.options.transport?.sendEmote(id);
   }
 
+  /** Tell peers about a change to how we look, without flooding the channel. */
+  private announce() {
+    if (this.infoTimer) return;
+    const wait = Math.max(0, INFO_EVERY_MS - (performance.now() - this.lastInfoAt));
+    this.infoTimer = setTimeout(() => {
+      this.infoTimer = null;
+      this.lastInfoAt = performance.now();
+      if (this.room?.shared) this.options.transport?.setInfo(this.self);
+    }, wait);
+  }
+
+  /**
+   * Take out or put away the Drop Pad. The player stands still holding it and
+   * peers see its projection; the room, the connection and everyone else carry on.
+   */
+  setDropPad(open: boolean) {
+    if (this.self.pad === open) return;
+    this.self = { ...this.self, pad: open };
+    this.player.setPad(open);
+    if (open) {
+      this.player.moving = false;
+      this.player.facing = { front: true, left: this.player.facing.left };
+    }
+    this.announce();
+  }
+
+  /** Screen pixels the open Drop Pad covers on the right and at the bottom. */
+  setFocusInsets(right: number, bottom: number) {
+    this.focusGoal.right = Math.max(0, Math.round(right));
+    this.focusGoal.bottom = Math.max(0, Math.round(bottom));
+  }
+
   setSelf(self: PeerInfo) {
     this.self = self;
     this.player.setAppearance(self.appearance);
@@ -1376,6 +1446,8 @@ export class WorldScene extends Phaser.Scene {
 
   setReducedMotion(reduced: boolean) {
     this.reducedMotion = reduced;
+    this.player.padStill = reduced;
+    for (const peer of this.peers.values()) peer.ander.padStill = reduced;
     if (this.room) this.layoutCamera(false);
   }
 

@@ -15,7 +15,19 @@ import {
   DOOBOO_FRAMES,
   renderDoobooSheet,
 } from "../art/doobooArt";
-import { BUBBLE_H, BUBBLE_W, renderEmoteBubble, renderShadow } from "../art/fxArt";
+import {
+  BUBBLE_H,
+  BUBBLE_W,
+  PAD_DEVICE_H,
+  PAD_DEVICE_W,
+  PAD_HOLO_FRAMES,
+  PAD_HOLO_H,
+  PAD_HOLO_W,
+  renderEmoteBubble,
+  renderPadDevice,
+  renderPadHoloSheet,
+  renderShadow,
+} from "../art/fxArt";
 import type { PixelBuf } from "../art/pixel";
 import { appearanceKey, type Appearance } from "../avatar";
 import { doobooTraitsKey, type DoobooTraits } from "../dooboo";
@@ -112,6 +124,10 @@ export class Ander {
   private readonly shadow: Phaser.GameObjects.Image;
   private label: Phaser.GameObjects.Text | null = null;
   private shown = true;
+  private padDevice: Phaser.GameObjects.Image | null = null;
+  private padHolo: Phaser.GameObjects.Image | null = null;
+  /** Reduced motion holds the projection still. */
+  padStill = false;
 
   constructor(private readonly scene: Phaser.Scene, appearance: Appearance, name: string | null, labelColor: string, style: LabelStyle) {
     ensureTexture(scene, "az-shadow:16", renderShadow(16));
@@ -138,6 +154,32 @@ export class Ander {
     this.shadow.setVisible(shown);
     this.label?.setVisible(shown);
     this.bubble?.setVisible(shown);
+    this.padDevice?.setVisible(shown);
+    this.padHolo?.setVisible(shown);
+  }
+
+  /** Hold a Drop Pad, with its projection overhead, or put it away. */
+  setPad(open: boolean) {
+    if (open === Boolean(this.padHolo)) return;
+    if (!open) {
+      this.padDevice?.destroy();
+      this.padHolo?.destroy();
+      this.padDevice = null;
+      this.padHolo = null;
+      return;
+    }
+    ensureTexture(this.scene, "az-pad-device", renderPadDevice());
+    ensureSheet(this.scene, "az-pad-holo", renderPadHoloSheet, PAD_HOLO_W, PAD_HOLO_H, PAD_HOLO_FRAMES);
+    this.padDevice = this.scene.add.image(0, 0, "az-pad-device").setOrigin(0, 0).setVisible(this.shown);
+    this.padHolo = this.scene.add
+      .image(0, 0, "az-pad-holo", "f0")
+      .setOrigin(0, 0)
+      .setDepth(DEPTH_OVERLAY + 1)
+      .setVisible(this.shown);
+  }
+
+  get padOpen() {
+    return Boolean(this.padHolo);
   }
 
   get isShown() {
@@ -178,6 +220,20 @@ export class Ander {
       .setDepth(depth);
     this.shadow.setPosition(sx, sy).setDepth(depth - 0.01);
     this.label?.setPosition(sx, sy - AVATAR_FRAME_H + 1);
+    if (this.padDevice && this.padHolo) {
+      // The device is held at the chest, so it only shows from the front.
+      this.padDevice
+        .setPosition(sx - Math.floor(PAD_DEVICE_W / 2) - 1, sy - AVATAR_ANCHOR.y + 20)
+        .setDepth(depth + 0.001)
+        .setVisible(this.shown && front && !this.moving);
+      const bob = this.padStill ? 0 : Math.round(Math.sin(time / 420));
+      const labelLift = this.label ? Math.ceil(this.label.displayHeight) - 2 : 0;
+      this.padHolo
+        .setFrame(`f${this.padStill ? 0 : Math.floor(time / 260) % PAD_HOLO_FRAMES}`)
+        .setPosition(sx - Math.floor(PAD_HOLO_W / 2), sy - AVATAR_FRAME_H - PAD_HOLO_H - labelLift + bob)
+        // An emote bubble takes the same spot for a moment.
+        .setVisible(this.shown && !this.bubble);
+    }
     if (this.bubble) {
       if (time >= this.bubbleUntil) {
         this.bubble.destroy();
@@ -201,6 +257,8 @@ export class Ander {
     this.shadow.destroy();
     this.label?.destroy();
     this.bubble?.destroy();
+    this.padDevice?.destroy();
+    this.padHolo?.destroy();
   }
 }
 

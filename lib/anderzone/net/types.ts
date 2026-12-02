@@ -19,6 +19,8 @@ export type PeerInfo = {
   username: string | null;
   appearance: Appearance;
   dooboo: PeerDooboo | null;
+  /** True while the player has their Drop Pad open, so others can see they are busy. */
+  pad: boolean;
 };
 
 export type PeerMove = {
@@ -86,6 +88,7 @@ export function sanitizePeerInfo(raw: unknown, id: string): PeerInfo {
     username: cleanUsername(source.username),
     appearance: normalizeAppearance(source.appearance),
     dooboo: sanitizePeerDooboo(source.dooboo),
+    pad: source.pad === true,
   };
 }
 

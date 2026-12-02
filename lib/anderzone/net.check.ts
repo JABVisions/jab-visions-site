@@ -65,6 +65,10 @@ async function main() {
   const withPet = sanitizePeerInfo({ name: "Nova", dooboo: { name: "  Waffle  ", traits: { variety: "emberboo", ears: "nope", pattern: "spots" } } }, "peer-3");
   assert(withPet.dooboo?.name === "Waffle" && withPet.dooboo.traits.variety === "emberboo" && withPet.dooboo.traits.pattern === "spots", "a valid Dooboo is kept");
   assert(withPet.dooboo.traits.ears !== "nope", "an unknown Dooboo trait falls back");
+  assert(sanitizePeerInfo({ pad: true }, "peer-4").pad === true, "an open Drop Pad is relayed");
+  for (const odd of [undefined, "true", 1, {}, null]) {
+    assert(sanitizePeerInfo({ pad: odd }, "peer-4").pad === false, `only a real true opens a peer's Drop Pad: ${JSON.stringify(odd)}`);
+  }
 
   // Movement: only finite, plausible positions.
   assert(sanitizeMove({ x: 3.5, y: 4, front: false, left: true, moving: true })?.left === true, "a normal move passes");
@@ -78,7 +82,7 @@ async function main() {
 
   // LocalTransport: two tabs in one room see each other; a third in another room does not.
   if (typeof BroadcastChannel !== "undefined") {
-    const info = (id: string, name: string): PeerInfo => ({ id, name, username: null, appearance: DEFAULT_APPEARANCE, dooboo: null });
+    const info = (id: string, name: string): PeerInfo => ({ id, name, username: null, appearance: DEFAULT_APPEARANCE, dooboo: null, pad: false });
     const spot = (x: number, y: number): PeerMove => ({ x, y, front: true, left: false, moving: false });
     const a = new LocalTransport();
     const b = new LocalTransport();
@@ -104,6 +108,11 @@ async function main() {
       assert(seenA.moves.length === 1 && seenA.moves[0].x === 7 && seenA.moves[0].moving, "moves arrive");
       assert(seenA.emotes.join() === "wave", "emotes arrive");
       assert(seenA.peers.get("tab-b")?.dooboo?.name === "Waffle", "a look change reaches peers");
+      assert(seenA.peers.get("tab-b")?.pad === false, "a peer's Drop Pad starts closed");
+      b.setInfo({ ...info("tab-b", "Bo"), pad: true });
+      await wait(60);
+      assert(seenA.peers.get("tab-b")?.pad === true, "opening a Drop Pad reaches peers");
+      assert(seenA.moves.length === 1, "opening a Drop Pad does not move anyone");
       assert(seenB.moves.length === 0 && seenB.emotes.length === 0, "a tab does not hear its own messages");
 
       // A stranger who never said hello cannot move or emote for anyone.

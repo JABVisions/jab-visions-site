@@ -163,3 +163,90 @@ export function renderHeart(): PixelBuf {
   buf.outline(PAL.ink);
   return buf;
 }
+
+const PAD_SCREEN = 0x140c36;
+const PAD_FRAME = 0xc9c2f2;
+const PAD_VIOLET = 0xa98bff;
+
+/** The Drop Pad as a HUD icon: a tablet showing the Orb with a Space on each side. */
+export const DROP_PAD_ICON_W = 15;
+export const DROP_PAD_ICON_H = 13;
+
+export function renderDropPadIcon(): PixelBuf {
+  const buf = new PixelBuf(DROP_PAD_ICON_W, DROP_PAD_ICON_H);
+  buf.sprite(
+    [
+      "mmmmmmmmmmmmm",
+      "msssssssssssm",
+      "mssssscsssssm",
+      "msssssssssssm",
+      "mssssLLLssssm",
+      "mspssLWLssvsm",
+      "mssssLLLssssm",
+      "msssssssssssm",
+      "mssssstsssssm",
+      "msssssssssssm",
+      "mmmmmmmmmmmmm",
+    ],
+    { m: PAD_FRAME, s: PAD_SCREEN, L: PAL.signal, W: PAL.white, c: PAL.cyan, p: PAL.pink, v: PAD_VIOLET, t: PAL.mint },
+    1,
+    1
+  );
+  buf.outline(PAL.ink);
+  return buf;
+}
+
+/** The handheld device an Ander holds while their Drop Pad is open. */
+export const PAD_DEVICE_W = 9;
+export const PAD_DEVICE_H = 7;
+
+export function renderPadDevice(): PixelBuf {
+  const buf = new PixelBuf(PAD_DEVICE_W, PAD_DEVICE_H);
+  buf.sprite(["mmmmmmm", "msssssm", "mssLssm", "msssssm", "mmmmmmm"], { m: PAD_FRAME, s: PAD_SCREEN, L: PAL.signal }, 1, 1);
+  buf.outline(PAL.ink);
+  return buf;
+}
+
+/**
+ * The glowing projection that floats over an Ander using their Drop Pad:
+ * a see-through panel with the Orb, and a beam down to the device.
+ */
+export const PAD_HOLO_W = 17;
+export const PAD_HOLO_H = 15;
+export const PAD_HOLO_FRAMES = 4;
+
+export function renderPadHoloSheet(): PixelBuf {
+  const sheet = new PixelBuf(PAD_HOLO_W * PAD_HOLO_FRAMES, PAD_HOLO_H);
+  for (let frame = 0; frame < PAD_HOLO_FRAMES; frame++) {
+    const buf = new PixelBuf(PAD_HOLO_W, PAD_HOLO_H);
+    // Panel body: x 2..14, y 1..9.
+    buf.rect(2, 1, 13, 9, 0x2a8fd0, 150);
+    for (let x = 2; x <= 14; x++) {
+      buf.set(x, 1, PAL.cyan);
+      buf.set(x, 9, PAL.cyan);
+    }
+    for (let y = 1; y <= 9; y++) {
+      buf.set(2, y, PAL.cyan);
+      buf.set(14, y, PAL.cyan);
+    }
+    // A scanline drifts down the panel.
+    const scan = 2 + ((frame * 2) % 7);
+    buf.rect(3, scan, 11, 1, PAL.white, 70);
+    // The Orb and its four Spaces.
+    buf.rect(7, 4, 3, 3, PAL.signal);
+    buf.set(8, 5, PAL.white);
+    buf.set(8, 2, PAL.cyan);
+    buf.set(8, 8, PAL.mint);
+    buf.set(4, 5, PAL.pink);
+    buf.set(12, 5, PAD_VIOLET);
+    buf.outline(PAL.ink, 170);
+    // Beam.
+    const beam = frame % 2 === 0 ? 150 : 105;
+    buf.rect(6, 10, 5, 1, PAL.cyan, beam);
+    buf.rect(7, 11, 3, 1, PAL.cyan, beam - 20);
+    buf.rect(7, 12, 3, 1, PAL.cyan, beam - 45);
+    buf.rect(8, 13, 1, 1, PAL.cyan, beam - 60);
+    sheet.blit(buf, frame * PAD_HOLO_W, 0);
+  }
+  return sheet;
+}
