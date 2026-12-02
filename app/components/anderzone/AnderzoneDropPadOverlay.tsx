@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BoardClientErrorBoundary from "@/app/components/board/BoardClientErrorBoundary";
 import BucketBrainBridge from "@/app/components/board/BucketBrainBridge";
 import { ActivityProvider, useActivityChannelOptional } from "@/app/components/board/activity/ActivityProvider";
@@ -117,6 +117,28 @@ export default function AnderzoneDropPadOverlay({ open, source, touch, reducedMo
     close();
   }, [close]);
 
+  const goHome = useCallback(() => setOsApp("home"), []);
+
+  // Drop Pad OS returns to its Home Space whenever it is re-rendered from above,
+  // so the element is kept identical while only this frame around it changes
+  // (opening, closing, Expand). The Space the player was in stays put.
+  const dropPad = useMemo(
+    () => (
+      <DropPadOS
+        className="!bg-none !bg-[rgba(5,7,20,0.72)]"
+        osOn={osOn}
+        osApp={osApp}
+        onPower={powerOff}
+        onOff={powerOff}
+        onHome={goHome}
+        onNavigate={setOsApp}
+        title="DROP PAD OS"
+        subtitle="Drop Pad OS"
+      />
+    ),
+    [osOn, osApp, powerOff, goHome]
+  );
+
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -231,17 +253,7 @@ export default function AnderzoneDropPadOverlay({ open, source, touch, reducedMo
                   resetLabel="Restart Drop Pad OS"
                   fallback={<PadNotice>Drop Pad OS stopped. Close the Drop Pad and take it out again.</PadNotice>}
                 >
-                  <DropPadOS
-                    className="!bg-none !bg-[rgba(5,7,20,0.72)]"
-                    osOn={osOn}
-                    osApp={osApp}
-                    onPower={powerOff}
-                    onOff={powerOff}
-                    onHome={() => setOsApp("home")}
-                    onNavigate={setOsApp}
-                    title="DROP PAD OS"
-                    subtitle="Drop Pad OS"
-                  />
+                  {dropPad}
                 </BoardClientErrorBoundary>
               </div>
             </div>
