@@ -9,7 +9,9 @@ export default function SiteShell({ children }: { children: ReactNode }) {
   const isBoardExperience =
     pathname === "/board" ||
     pathname.startsWith("/board/") ||
-    pathname.startsWith("/api/board/auth/");
+    pathname.startsWith("/api/board/auth/") ||
+    // ANDERZONE is a full-screen world with its own HUD.
+    pathname === "/anderzone";
 
   return (
     <>
