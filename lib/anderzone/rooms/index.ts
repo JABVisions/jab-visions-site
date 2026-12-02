@@ -72,6 +72,8 @@ export function roomWalkGrid(room: RoomDef): WalkGrid {
       for (let x = object.x; x < object.x + foot.w; x++) setBlocked(grid, x, y);
     }
   }
+  // NPCs stand their ground.
+  for (const npc of room.npcs) setBlocked(grid, Math.floor(npc.x), Math.floor(npc.y));
   return grid;
 }
 
