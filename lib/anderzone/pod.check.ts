@@ -126,7 +126,7 @@ history.push(5);
 assert(!history.canRedo && (history.current as number) === 5, "a new edit clears the redo stack");
 history.undo();
 history.undo();
-assert(history.current === 0 && history.undo() === null && !history.canUndo, "undo stops at the first state");
+assert((history.current as number) === 0 && history.undo() === null && !history.canUndo, "undo stops at the first state");
 
 // The SQL catalog and pod rules must match the client's, or the server would reject valid saves.
 const sql = fs.readFileSync(path.resolve(__dirname, "../../supabase/sql/anderzone.sql"), "utf8");
