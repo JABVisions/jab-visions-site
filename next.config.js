@@ -10,6 +10,15 @@ const baseConfig = {
     // Named lucide imports should not pull the full icon barrel into Board.
     optimizePackageImports: ["lucide-react"],
   },
+  // Lets iPhones open shared Board links in the JAB Visions Board app (Universal Links).
+  async headers() {
+    return [
+      {
+        source: "/.well-known/apple-app-site-association",
+        headers: [{ key: "Content-Type", value: "application/json" }],
+      },
+    ]
+  },
 }
 
 /** @type {import('next').NextConfig} */

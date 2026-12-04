@@ -13,6 +13,7 @@ import {
 } from "@/lib/board/profileStorage";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import BankingPanel from "@/app/components/board/banking/BankingPanel";
+import DeleteAccountCard from "@/app/components/board/DeleteAccountCard";
 import { useSearchParams } from "next/navigation";
 
 const PROFILE_STORAGE_KEY = BOARD_PROFILE_STORAGE_KEY;
@@ -343,6 +344,7 @@ const TABS = [
     { key: "magic", label: "Board Magic" },
     { key: "banking", label: "Banking" },
     { key: "security", label: "Security" },
+    { key: "account", label: "Account" },
     { key: "plus", label: "Board+" },
 ] as const;
 
@@ -2097,6 +2099,10 @@ export default function OptionsClient() {
                                             here once auth is fully locked.
                                         </div>
                                     </Card>
+                                ) : null}
+
+                                {tab === "account" ? (
+                                    <DeleteAccountCard night={isNight} />
                                 ) : null}
 
                                 {tab === "plus" ? (

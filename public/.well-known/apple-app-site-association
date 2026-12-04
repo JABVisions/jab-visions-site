@@ -1,0 +1,13 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["8CPXAWHT24.com.emergent.jabboardapp.rqgpam"],
+        "components": [
+          { "/": "/board", "comment": "Board home opens in the JAB Visions Board app" },
+          { "/": "/board/*", "comment": "Every Board page opens in the app" }
+        ]
+      }
+    ]
+  }
+}
