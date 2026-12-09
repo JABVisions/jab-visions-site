@@ -61,7 +61,14 @@ import {
 import type { BoardUploadProgress, BoardUploadProgressHandler } from "@/lib/board/uploadProgress";
 import { preparingUploadProgress, studioVisibleUploadProgress } from "@/lib/board/uploadProgress";
 import { guessUploadBytes, isBoardStorageLimitMessage } from "@/lib/board/boardMediaUpload";
-import { saveDropDraft, draftToFile, ensureVoiceStudioDraftCard, type DropDraft, type DropDraftKind } from "@/lib/board/dropDrafts";
+import {
+  DROP_DRAFTS_SAVE_REQUEST_EVENT,
+  saveDropDraft,
+  draftToFile,
+  ensureVoiceStudioDraftCard,
+  type DropDraft,
+  type DropDraftKind,
+} from "@/lib/board/dropDrafts";
 import { readDropStudioV5Flag, type DropStudioV5MediaBag, type DropStudioV5Session } from "@/lib/board/dropStudioV5";
 import { exportDropStudioV5, exportNeedsFlatten } from "@/lib/board/dropStudioV5Export";
 import DropDraftsDrawer from "./DropDraftsDrawer";
@@ -1469,6 +1476,18 @@ export default function DropStudioStage({
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [saveToDrafts]);
+
+  // A host about to put the studio out of view can ask for the work in progress to be saved first.
+  useEffect(() => {
+    if (!open && !keepMixerMounted && !keepArtMounted) return;
+    const onSaveRequest = () => {
+      persistArtSurface();
+      if (sessionHasClips(audioSessionRef.current)) persistVoiceProjectRef.current();
+      else if (open) void saveToDrafts(true, true).catch(() => {});
+    };
+    window.addEventListener(DROP_DRAFTS_SAVE_REQUEST_EVENT, onSaveRequest);
+    return () => window.removeEventListener(DROP_DRAFTS_SAVE_REQUEST_EVENT, onSaveRequest);
+  }, [open, keepMixerMounted, keepArtMounted, persistArtSurface, saveToDrafts]);
 
   const voiceProjectSignature = voiceStudioEditSignature(audioSession);
   const voiceHasClips = sessionHasClips(audioSession);

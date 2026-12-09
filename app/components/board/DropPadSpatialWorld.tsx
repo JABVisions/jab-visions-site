@@ -46,6 +46,8 @@ const MOVES: Record<DropPadSpace, Partial<Record<Direction, DropPadSpace>>> = {
   free: { left: "home" },
 };
 
+const DRAG_CAPTURE_DISTANCE = 10;
+
 function directionFromDelta(dx: number, dy: number): Direction | null {
   const horizontal = Math.abs(dx) > Math.abs(dy) * 1.15;
   const vertical = Math.abs(dy) > Math.abs(dx) * 1.15;
@@ -188,6 +190,15 @@ export default function DropPadSpatialWorld({
       onPointerDown={(event) => {
         if (event.pointerType === "touch" || event.button !== 0) return;
         pointerStartRef.current = { x: event.clientX, y: event.clientY, at: Date.now(), target: event.target };
+      }}
+      onPointerMove={(event) => {
+        // Capture only once the press has become a drag. Capturing on press
+        // retargets the click to this viewport, so a plain mouse click never
+        // reaches the button under the pointer.
+        const start = pointerStartRef.current;
+        if (!start || event.pointerType === "touch" || (event.buttons & 1) === 0) return;
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < DRAG_CAPTURE_DISTANCE) return;
         event.currentTarget.setPointerCapture(event.pointerId);
       }}
       onPointerUp={(event) => {

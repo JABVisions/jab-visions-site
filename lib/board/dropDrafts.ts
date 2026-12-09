@@ -6,6 +6,17 @@
 
 export const DROP_DRAFTS_STORAGE_KEY = "jab_drop_drafts_v1";
 export const DROP_DRAFTS_UPDATED_EVENT = "board:drop-drafts:updated";
+/**
+ * Fired by a host that is about to put Drop Studio out of view without closing
+ * it (the ANDERZONE Drop Pad overlay). An open studio answers by saving its
+ * work in progress to Drafts.
+ */
+export const DROP_DRAFTS_SAVE_REQUEST_EVENT = "board:drop-drafts:save-request";
+
+export function requestDropDraftSave() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(DROP_DRAFTS_SAVE_REQUEST_EVENT));
+}
 
 // Skip persisting anything whose data URL is larger than this (~6MB) so a single
 // big capture can't evict everything else / throw.
