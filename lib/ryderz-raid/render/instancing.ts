@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { propsCastShadows } from './quality';
 
 /**
  * Bake the plain static meshes under `root` into one mesh per material, so a
@@ -42,7 +43,7 @@ export function mergeStatic(root: THREE.Object3D, keep: Set<THREE.Object3D>) {
     const first = meshes[0];
     const batch = new THREE.Mesh(merged, first.material);
     batch.name = 'static-batch';
-    batch.castShadow = first.castShadow;
+    batch.castShadow = propsCastShadows() && first.castShadow;
     batch.receiveShadow = first.receiveShadow;
     root.add(batch);
     meshes.forEach((mesh) => mesh.removeFromParent());
@@ -83,7 +84,7 @@ export function instanceCopies(parent: THREE.Object3D, roots: THREE.Object3D[], 
     const first = meshes[0];
     const batch = new THREE.InstancedMesh(first.geometry, first.material, meshes.length);
     batch.name = name;
-    batch.castShadow = first.castShadow;
+    batch.castShadow = propsCastShadows() && first.castShadow;
     batch.receiveShadow = first.receiveShadow;
     meshes.forEach((mesh, i) => {
       batch.setMatrixAt(i, local.multiplyMatrices(toParent, mesh.matrixWorld));
